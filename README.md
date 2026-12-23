@@ -86,6 +86,8 @@ If the link does not open, start a new conversation and ask for it again. If the
   `ANALYSIS_WORKBENCH_DATA` to use another folder.
 - **Deletes:** only you can delete an analysis, on the page. The Agent cannot.
 
+The same in short: [Privacy](./PRIVACY.md).
+
 ## Tested
 
 - Windows 11 with Node.js 22: the automated tests.
