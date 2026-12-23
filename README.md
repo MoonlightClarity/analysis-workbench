@@ -55,7 +55,7 @@ Start a new conversation and ask, for example:
 - Compare the possible causes of this bug against the evidence in Analysis Workbench.
 - Run a premortem on this plan in Analysis Workbench.
 
-The Agent gives you a link to the page. You can change anything there while it works, or build an analysis by hand.
+Your app may ask you to allow the `analysis` tool the first time. The Agent then gives you a link to the page. You can change anything there while it works, or build an analysis by hand.
 
 The page works while the app you use the plugin from is open. If several apps or sessions use it, they share one
 page and one set of analyses.
@@ -79,6 +79,15 @@ If the link does not open, start a new conversation and ask for it again. If the
   your home folder, until you delete them. Removing the plugin does not remove them. Set
   `ANALYSIS_WORKBENCH_DATA` to use another folder.
 - **Deletes:** only you can delete an analysis, on the page. The Agent cannot.
+
+## Tested
+
+- Windows 11 with Node.js 22: the automated tests.
+- Claude Code 2.1.354 (Claude Haiku) and Antigravity CLI 1.6.3: the Agent worked through a made-up question from start
+  to finish, with quotes, a method and a conclusion, and gave the link to the page.
+- Codex 0.167.0-alpha: the plugin installs, and its skill and tool load and answer. A whole conversation has not been
+  tested.
+- **Not tested yet:** macOS, Linux, and the Antigravity and Claude desktop apps.
 
 ## Development
 
