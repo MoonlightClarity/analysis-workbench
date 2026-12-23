@@ -1,6 +1,8 @@
 // From BLACKICE 3.0.9 (lib/analysis-store.mjs), Apache-2.0, changed for Analysis Workbench:
 // - things can be named by fixed ID, so an edit reaches its item after others moved it
 // - chat ownership is gone, and returning to a checkpoint keeps the picture switch as it is
+// - depth asks for every piece of evidence to be judged against every hypothesis, only evidence counts for or against
+//   one, and an indicator marked observed needs something that shows it
 // - undo, automatic checkpoints that never push out saved ones, and a Markdown copy that starts with the answer
 // Analysis workspaces: an outline of what is known, methods that ask what it
 // means, and page-numbered sources. One saved file per workspace, edited by the
@@ -40,7 +42,8 @@ export const ANALYSIS_DEPTH_ONTOLOGY = Object.freeze({
       'brief sets kiq, bluf, overallConfidence, and overallLikelihood',
       '>= 6 outline items with child decomposition (maxDepth >= 1) and >= 70% faceted with roles & notes',
       '>= 1 key-judgment (with confidence), >= 2 competing hypotheses/alternatives, >= 1 assumption',
-      '>= 1 supports link AND >= 1 contradicts link',
+      '>= 1 supports link AND >= 1 contradicts link, not counting links between hypotheses',
+      'every evidence item linked to every hypothesis/alternative (about when it does not lean either way)',
       '>= 1 completed SAT method (100% steps answered)',
     ]),
   }),
@@ -407,6 +410,13 @@ const operations = {
   },
 };
 
+const isHypothesis = node => node?.role === 'hypothesis' || node?.role === 'alternative';
+/** Links that can count for or against a hypothesis. Another hypothesis, or the conclusion itself, is not evidence about it. */
+function weighingLinks(rows, links) {
+  const byId = new Map(rows.map(row => [row.node.id, row.node]));
+  return links.filter(link => !isHypothesis(byId.get(link.to)) || !(isHypothesis(byId.get(link.from)) || byId.get(link.from)?.role === 'key-judgment'));
+}
+
 /** Measure observable tool usage against the 4-level analytical depth ontology. */
 export function assessAnalysisDepth(workspace) {
   const rows = outlineRows(workspace.outline || []);
@@ -435,8 +445,9 @@ export function assessAnalysisDepth(workspace) {
   const assumptions = rows.filter(r => r.node.role === 'assumption').length;
   const indicators = rows.filter(r => r.node.role === 'indicator').length;
   const collectionGaps = rows.filter(r => r.node.role === 'collection-gap').length;
-  const supportsLinks = links.filter(l => l.relation === 'supports' || l.relation === 'entails').length;
-  const contradictsLinks = links.filter(l => l.relation === 'contradicts' || l.relation === 'falsifies').length;
+  const weighing = weighingLinks(rows, links);
+  const supportsLinks = weighing.filter(l => l.relation === 'supports' || l.relation === 'entails').length;
+  const contradictsLinks = weighing.filter(l => l.relation === 'contradicts' || l.relation === 'falsifies').length;
   const falsifiesLinks = links.filter(l => l.relation === 'falsifies').length;
   const diagnosticLinks = links.filter(l => l.diagnostic === true || l.weight === 'decisive').length;
   const epistemicTagged = rows.filter(r => Boolean(r.node.epistemicStatus)).length;
@@ -451,13 +462,21 @@ export function assessAnalysisDepth(workspace) {
   const ratedSources = sources.filter(s => s.reliability && s.credibility).length;
   const checkpoints = Array.isArray(workspace.checkpoints) ? workspace.checkpoints.length : 0;
 
+  // The cells of the matrix: each piece of evidence against each hypothesis. `about` is a judgment too; where an item
+  // comes from is not.
+  const toJudge = rows.filter(r => r.node.role === 'evidence' || r.node.role === 'anomaly')
+    .map(r => ({ address: r.address, open: hypotheses.filter(h => !links.some(l => l.from === r.node.id && l.to === h.node.id && l.relation !== 'derived-from' && l.relation !== 'depends-on')).map(h => h.address) }));
+  const cells = toJudge.length * hypotheses.length;
+  const unjudged = toJudge.filter(r => r.open.length);
+  const judgedCells = cells - unjudged.reduce((sum, r) => sum + r.open.length, 0);
+
   const metrics = {
     items, maxDepth, facetedRatio, notesRatio, epistemicRatio,
     keyJudgments: keyJudgments.length, hypotheses: hypotheses.length,
     evidence: evidence.length, groundedEvidence,
     assumptions, indicators, collectionGaps,
     constraints, mechanisms, anomalies, counterfactuals, falsificationCriteria,
-    supportsLinks, contradictsLinks, falsifiesLinks, diagnosticLinks,
+    supportsLinks, contradictsLinks, falsifiesLinks, diagnosticLinks, cells, judgedCells,
     totalMethods: methods.length, completedMethods, unansweredMethods,
     totalSources: sources.length, ratedSources, checkpoints,
   };
@@ -482,6 +501,7 @@ export function assessAnalysisDepth(workspace) {
     req(hypotheses.length >= 2, 'competing_hypotheses', '>= 2 hypotheses/alternatives', hypotheses.length, 'Model at least 2 competing hypotheses or alternatives.');
     req(assumptions >= 1, 'assumptions', '>= 1 assumption', assumptions, 'Record at least 1 load-bearing assumption.');
     req(supportsLinks >= 1 && contradictsLinks >= 1, 'argument_links_l2', '>= 1 supports and >= 1 contradicts', `${supportsLinks} supports, ${contradictsLinks} contradicts`, 'Wire explicit supports and contradicts links.');
+    req(judgedCells === cells, 'evidence_links_l2', 'every evidence item linked to every hypothesis', `${judgedCells} of ${cells} judged`, `Judge every piece of evidence against every hypothesis; use about when it does not lean either way. Not judged yet: ${unjudged.slice(0, 8).map(r => `${r.address} against ${r.open.join(', ')}`).join('; ')}${unjudged.length > 8 ? `; and ${unjudged.length - 8} more items` : ''}.`);
     req(completedMethods >= 1, 'methods_l2', '>= 1 completed SAT method', completedMethods, 'Complete at least 1 Structured Analytic Technique (100% steps answered).');
     if (levelId === 'structured') return gaps;
 
@@ -542,10 +562,12 @@ export function analysisChecks(workspace) {
   const targetLevel = ANALYSIS_DEPTH_ONTOLOGY[targetDepth].level;
   const into = (node, ...kinds) => links.filter(link => link.to === node.id && kinds.includes(link.relation));
   const outFrom = (node, ...kinds) => links.filter(link => link.from === node.id && kinds.includes(link.relation));
+  const weighing = weighingLinks(rows, links);
+  const weighs = (node, ...kinds) => weighing.filter(link => link.to === node.id && kinds.includes(link.relation));
   const byId = new Map(rows.map(row => [row.node.id, row]));
   const tested = node => workspace.methods.some(run => run.about === node.id);
   const hypotheses = rows.filter(row => row.node.role === 'hypothesis' || row.node.role === 'alternative');
-  if (hypotheses.length && !links.some(link => (link.relation === 'contradicts' || link.relation === 'falsifies') && hypotheses.some(row => row.node.id === link.to))) found.push({ level: 'warning', address: null, message: 'Nothing has been linked as contradicting or falsifying any hypothesis, so none has been tried against evidence that could refute it.' });
+  if (hypotheses.length && !weighing.some(link => (link.relation === 'contradicts' || link.relation === 'falsifies') && hypotheses.some(row => row.node.id === link.to))) found.push({ level: 'warning', address: null, message: 'Nothing has been linked as contradicting or falsifying any hypothesis, so none has been tried against evidence that could refute it.' });
   // Method execution & breadth checks (catches shallow single-method or completely unanswered passes on populated assessments).
   if (rows.length > 0) {
     workspace.methods.forEach((run, index) => {
@@ -590,8 +612,10 @@ export function analysisChecks(workspace) {
   for (const row of rows) {
     const { node, address } = row, grounded = node.grounds?.length > 0;
     if (node.role === 'hypothesis' || node.role === 'alternative') {
-      if (!into(node, 'supports', 'contradicts', 'entails', 'falsifies').length) found.push({ level: 'warning', address, message: 'Hypothesis with no evidence linked.' });
-      else if (!into(node, 'contradicts', 'falsifies').length) found.push({ level: 'info', address, message: 'Only supporting evidence is linked; nothing contradicting or falsifying has been looked for.' });
+      if (!weighs(node, 'supports', 'contradicts', 'entails', 'falsifies').length) found.push({ level: 'warning', address, message: 'Hypothesis with no evidence linked.' });
+      else if (!weighs(node, 'contradicts', 'falsifies').length) found.push({ level: 'info', address, message: into(node, 'contradicts', 'falsifies').length
+        ? 'Only supporting evidence is linked. Another explanation is linked against it, but that is not evidence.'
+        : 'Only supporting evidence is linked; nothing contradicting or falsifying has been looked for.' });
       if (into(node, 'falsifies').length && node.epistemicStatus !== 'refuted' && !['almost-no-chance', 'very-unlikely', 'unlikely'].includes(node.likelihood || '')) {
         found.push({ level: 'warning', address, message: 'Hypothesis has an incoming falsifies link but is not marked epistemicStatus="refuted" or downgraded in likelihood.' });
       }
@@ -629,6 +653,9 @@ export function analysisChecks(workspace) {
     if (node.epistemicStatus === 'derived' && !outFrom(node, 'derived-from', 'depends-on').length && !into(node, 'entails', 'supports').length) {
       found.push({ level: 'info', address, message: 'Derived item has no derivation link (derived-from / entails / supports)—wire the premise(s) it follows from.' });
     }
+    if ((node.role === 'indicator' || node.role === 'collection-gap') && node.epistemicStatus === 'observed' && !grounded && !into(node, 'supports', 'entails', 'resolves').length && !outFrom(node, 'derived-from').length) {
+      found.push({ level: 'warning', address, message: 'Marked observed, but nothing shows it. Ground it or link the evidence that shows it, or clear the status until it is seen.' });
+    }
     if (node.role === 'claim' && !grounded && !into(node, 'supports', 'derived-from', 'entails').length) found.push({ level: 'info', address, message: 'Claim with nothing anchored or linked under it.' });
     if (node.role === 'assumption' && !tested(node) && !into(node, 'supports', 'contradicts', 'falsifies').length) found.push({ level: 'info', address, message: 'Assumption never tested.' });
     if ((node.role === 'question' || node.role === 'collection-gap') && !into(node, 'supports', 'contradicts', 'about', 'resolves').length) found.push({ level: 'info', address, message: node.role === 'collection-gap' ? 'Collection gap still unresolved.' : 'Question still open.' });
@@ -646,10 +673,11 @@ export function analysisChecks(workspace) {
 export function presentAnalysis(workspace, { ids = false } = {}) {
   const rows = outlineRows(workspace.outline);
   const links = workspace.links || [];
+  const weighing = weighingLinks(rows, links);
   const hypothesisMatrix = rows
     .filter(row => row.node.role === 'hypothesis' || row.node.role === 'alternative')
     .map(row => {
-      const incoming = links.filter(l => l.to === row.node.id);
+      const incoming = weighing.filter(l => l.to === row.node.id);
       const supports = incoming.filter(l => l.relation === 'supports' || l.relation === 'entails').length;
       const contradicts = incoming.filter(l => l.relation === 'contradicts').length;
       const falsifies = incoming.filter(l => l.relation === 'falsifies').length;

@@ -18,7 +18,7 @@ export async function handleMessage(handler, message, logger) {
     return ok({
       protocolVersion: VERSIONS.includes(params?.protocolVersion) ? params.protocolVersion : VERSIONS[0],
       capabilities: { tools: {} },
-      serverInfo: { name: 'analysis-workbench', version: '1.0.0' },
+      serverInfo: { name: 'analysis-workbench', version: '1.1.0' },
       instructions: 'Weigh competing hypotheses against evidence, look for what contradicts the favourite, answer every method step, and never invent evidence, quotes or sources. The user edits the same analysis, so open it again before changing something read earlier.',
     });
   }

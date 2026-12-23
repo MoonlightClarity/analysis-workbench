@@ -980,14 +980,16 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   // The matrix: the same links as everywhere else, laid out as evidence against hypotheses.
   const AGAINST = ['contradicts', 'falsifies'], FOR = ['supports', 'entails'], BARS = { weak: 1, moderate: 2, strong: 3, decisive: 4 };
   function drawMatrix() {
+    // Where an item comes from is not a judgment about it.
+    const links = (view.links || []).filter(link => !['derived-from', 'depends-on'].includes(link.relation));
     const columns = view.outline.filter(item => ['hypothesis', 'alternative'].includes(item.role)), across = new Set(columns.map(item => item.address));
-    const rows = view.outline.filter(item => !across.has(item.address) && (['evidence', 'anomaly'].includes(item.role) || item.role !== 'key-judgment' && (view.links || []).some(link => link.from === item.address && across.has(link.to))));
+    const rows = view.outline.filter(item => !across.has(item.address) && (['evidence', 'anomaly'].includes(item.role) || item.role !== 'key-judgment' && links.some(link => link.from === item.address && across.has(link.to))));
     if (!columns.length || !rows.length) {
       matrix.replaceChildren(el('p', { className: 'next-help', textContent: columns.length ? 'Add evidence, then judge it against each hypothesis here.' : 'The matrix sets evidence against hypotheses. Give at least two items the role Hypothesis or Alternative, and add evidence.' }));
       return;
     }
     const cell = (row, column) => {
-      const link = (view.links || []).filter(entry => entry.from === row.address && entry.to === column.address).sort((a, b) => Number(AGAINST.includes(b.relation) || FOR.includes(b.relation)) - Number(AGAINST.includes(a.relation) || FOR.includes(a.relation)))[0];
+      const link = links.filter(entry => entry.from === row.address && entry.to === column.address).sort((a, b) => Number(AGAINST.includes(b.relation) || FOR.includes(b.relation)) - Number(AGAINST.includes(a.relation) || FOR.includes(a.relation)))[0];
       const way = !link ? 'none' : AGAINST.includes(link.relation) ? 'against' : FOR.includes(link.relation) ? 'for' : 'other';
       const said = link ? link.relation + (link.weight ? ', ' + link.weight : '') + (link.diagnostic ? ', separates the explanations' : '') : 'not judged';
       const mark = el('span', { className: 'next-analysis-mark ' + way + (link?.diagnostic ? ' diagnostic' : '') });
@@ -997,9 +999,12 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
       node.dataset.cell = row.address + '|' + column.address;
       return el('td', {}, node);
     };
-    const count = (column, kinds) => (view.links || []).filter(link => link.to === column.address && kinds.includes(link.relation)).length;
+    // Only what has a row counts: another hypothesis is not evidence.
+    const down = new Set(rows.map(row => row.address));
+    const count = (column, kinds) => links.filter(link => link.to === column.address && down.has(link.from) && kinds.includes(link.relation)).length;
     const head = item => { const node = el('button', { type: 'button', className: 'next-analysis-matrixhead', title: item.title, onclick: () => select(item.address) }, el('span', { className: 'next-analysis-address', textContent: item.address.slice(2) }), el('span', { textContent: item.title })); node.dataset.address = item.address; node.classList.toggle('selected', selected === item.address); return node; };
-    const open = rows.length * columns.length - rows.reduce((sum, row) => sum + columns.filter(column => (view.links || []).some(link => link.from === row.address && link.to === column.address)).length, 0);
+    const needed = rows.filter(row => ['evidence', 'anomaly'].includes(row.role));
+    const open = needed.length * columns.length - needed.reduce((sum, row) => sum + columns.filter(column => links.some(link => link.from === row.address && link.to === column.address)).length, 0);
     matrix.replaceChildren(
       el('p', { className: 'next-help', textContent: 'Read across a row: evidence that says the same about every hypothesis does not help choose between them.' + (open ? ' ' + plural(open, 'cell') + ' not judged yet.' : '') }),
       el('div', { className: 'next-analysis-matrixscroll' }, el('table', {},

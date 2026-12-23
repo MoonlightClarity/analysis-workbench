@@ -22,10 +22,11 @@ build the outline from what it turns up.
    citable, `source_rate` rates it, and `ground` anchors an item to its exact words. Add each
    observation once. Never invent evidence, quotes or sources; record what is missing as a
    `collection-gap`.
-5. `link` every evidence item to every hypothesis it bears on, in one call with `links`, from the
-   evidence (`address`) to the hypothesis (`to`): `supports`, `contradicts`, or `about` when it does not
-   lean either way. Ask "how surprising would this be if the hypothesis were true?" and look for what
-   contradicts the favourite. Set `diagnostic` only on evidence that separates the hypotheses.
+5. `link` every evidence item to every hypothesis, in one call with `links`, from the evidence
+   (`address`) to the hypothesis (`to`): `supports`, `contradicts`, or `about` when it does not lean
+   either way. Ask "how surprising would this be if the hypothesis were true?" and look for what
+   contradicts the favourite. Set `diagnostic` only on evidence that separates the hypotheses. A rival
+   hypothesis is not evidence: linking it against the favourite does not count.
 6. Run a method that fits, answer every step, and put what it turns up back into the outline.
 7. `open` and work through `calibration.gaps` and `checks`. They are fixed rules about structure: fix
    what is really missing, and leave a gap open rather than filling it with something made up.
@@ -45,7 +46,7 @@ Each level includes the ones above it. Without a `depth`, `icd203` is used.
 | `depth` | What `calibration` checks |
 | --- | --- |
 | `triage` | `kiq`, `bluf` and `overallConfidence`; 3 items, 2 with notes, 1 `key-judgment`; no unanswered method step |
-| `structured` | `overallLikelihood`; 6 items on at least two levels, most with a role and a note; confidence on the `key-judgment`; 2 `hypothesis` or `alternative`; 1 `assumption`; 1 supporting and 1 contradicting link; 1 finished method |
+| `structured` | `overallLikelihood`; 6 items on at least two levels, most with a role and a note; confidence on the `key-judgment`; 2 `hypothesis` or `alternative`; 1 `assumption`; 1 supporting and 1 contradicting link; every `evidence` item linked to every hypothesis; 1 finished method |
 | `icd203` | `caveats`; 8 items; likelihood as well on the `key-judgment`; 1 diagnostic link; 2 `indicator`; 1 `collection-gap`; a rated source and grounded evidence; 2 finished methods that look at it differently |
 | `adversarial` | 12 items on three levels; 3 hypotheses, one of them hostile, deceptive or "nothing happened"; 2 contradicting and 2 diagnostic links; 2 rated sources; 3 `indicator`; 3 finished methods, one adversarial; a `checkpoint` before the final brief |
 
@@ -54,6 +55,7 @@ Each level includes the ones above it. Without a `depth`, `icd203` is used.
 - Mark what an item is with `epistemicStatus`: `given` for facts the user stated (these need no source),
   `observed`, `derived`, `assumed`, `contested` or `refuted`. On claims that carry weight, say in
   `falsificationCriterion` what would overturn them.
+- An `indicator` is something to watch for. Do not mark it `observed` until something shows it.
 - A hypothesis that a link `falsifies` is marked `refuted` or revised, and nothing that survives depends on
   something refuted.
 - Link every `anomaly` to what it challenges or `resolves`.

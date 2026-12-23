@@ -37,7 +37,52 @@ test('an analysis is built in one call and read back with its gaps', async (t) =
   assert.equal(view.calibration.met, false);
   assert.ok(view.calibration.gaps.length);
   assert.equal(view.calibration.criteria.met + view.calibration.gaps.length, view.calibration.criteria.total, 'progress counts the criteria of the chosen depth');
-  assert.equal(view.calibration.criteria.total, 12);
+  assert.equal(view.calibration.criteria.total, 13);
+});
+
+test('every piece of evidence is judged against every hypothesis before a depth is reached', async (t) => {
+  const { agent } = await launch(t);
+  await agent('create', { ...question, links: [{ address: 'O 2', to: 'O 1.1', relation: 'supports' }] });
+  const judged = async () => (await agent('open')).calibration.gaps.find((gap) => gap.criterion === 'evidence_links_l2');
+  assert.equal((await judged()).observed, '1 of 2 judged');
+  assert.match((await judged()).message, /O 2 against O 1\.2/);
+  await agent('link', { address: 'O 2', to: 'O 1.2', relation: 'derived-from' });
+  assert.ok(await judged(), 'where evidence comes from is not a judgment');
+  await agent('link', { address: 'O 2', to: 'O 1.2', relation: 'about' });
+  assert.equal(await judged(), undefined, 'evidence that does not lean either way is judged too');
+  await agent('add', { title: 'Odd reading', role: 'anomaly' });
+  await agent('add', { title: 'Clocks agree', role: 'assumption' });
+  assert.equal((await judged()).observed, '2 of 4 judged', 'anomalies are judged, assumptions need not be');
+});
+
+test('another hypothesis does not count as evidence against one', async (t) => {
+  const { agent } = await launch(t);
+  await agent('create', { ...question, links: [{ address: 'O 2', to: 'O 1.1', relation: 'supports' }, { address: 'O 1.2', to: 'O 1.1', relation: 'contradicts' }] });
+  let view = await agent('open');
+  const about = (address) => view.checks.filter((check) => check.address === address).map((check) => check.message).join(' ');
+  assert.match(about('O 1.1'), /Only supporting evidence is linked\. Another explanation/);
+  assert.match(about(null), /Nothing has been linked as contradicting/);
+  assert.equal(view.calibration.metrics.contradictsLinks, 0);
+  assert.equal(view.hypothesisMatrix[0].contradicts, 0);
+  assert.equal(view.links.length, 2, 'the link itself is kept');
+  await agent('add', { title: 'Errors before the deploy', role: 'evidence' });
+  await agent('link', { address: 'O 3', to: 'O 1.1', relation: 'contradicts' });
+  view = await agent('open');
+  assert.doesNotMatch(about('O 1.1'), /Only supporting/);
+  assert.equal(view.hypothesisMatrix[0].contradicts, 1);
+});
+
+test('an indicator marked observed needs something that shows it', async (t) => {
+  const { agent } = await launch(t);
+  await agent('create', { ...question, items: [...question.items, { title: 'Errors stop after a rollback', role: 'indicator', epistemicStatus: 'observed' }] });
+  const flagged = async () => (await agent('open')).checks.some((check) => check.address === 'O 3' && /Marked observed/.test(check.message));
+  assert.equal(await flagged(), true);
+  await agent('link', { address: 'O 2', to: 'O 3', relation: 'supports' });
+  assert.equal(await flagged(), false);
+  await agent('unlink', { address: 'O 2', to: 'O 3' });
+  assert.equal(await flagged(), true);
+  await agent('facet', { address: 'O 3', epistemicStatus: '' });
+  assert.equal(await flagged(), false, 'waiting to be seen is not a gap');
 });
 
 test('a refused create leaves nothing behind', async (t) => {

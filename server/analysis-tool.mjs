@@ -9,7 +9,7 @@ import { picturePng } from './picture-png.mjs';
 
 // Said when a method run is complete, which is where a single pass would otherwise move on.
 const AFTER_METHOD = 'This Structured Analytic Technique run is complete. Write every change it produced back into the outline (split claims, revise confidence/likelihood, add contradicting or diagnostic links, add new indicators or assumptions). Then check open/checks and decide whether a second complementary method (e.g. Key Assumptions Check, Devil\'s Advocacy, Premortem, or Indicators) is needed before finalizing the brief.';
-const AFTER_CREATE = 'Pass this workspace ID with every later call. Next: link evidence to every hypothesis it bears on (batch them with links), run a method and answer every step, then open the workspace and work through calibration.gaps and checks before the final brief.';
+const AFTER_CREATE = 'Pass this workspace ID with every later call. Next: link every piece of evidence to every hypothesis (batch them with links; about when it does not lean), run a method and answer every step, then open the workspace and work through calibration.gaps and checks before the final brief.';
 
 const OUTLINE_ITEM_BASE_PROPERTIES = {
   title: { type: 'string' },
