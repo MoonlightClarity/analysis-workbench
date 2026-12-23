@@ -1,0 +1,14 @@
+{
+  "name": "moonlightclarity",
+  "owner": {
+    "name": "MoonlightClarity"
+  },
+  "description": "Analysis Workbench, from the makers of BLACKICE.",
+  "plugins": [
+    {
+      "name": "analysis-workbench",
+      "source": "./",
+      "description": "Work through a hard question with your Agent: set the evidence against every explanation, quote sources by page, and test the answer with 581 analysis methods."
+    }
+  ]
+}

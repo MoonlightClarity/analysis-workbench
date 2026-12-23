@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "workbench": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/server/stdio.mjs"
+      ]
+    }
+  }
+}
